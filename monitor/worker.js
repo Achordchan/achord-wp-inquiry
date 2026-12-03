@@ -656,6 +656,10 @@ export async function handleReport(request, env, { now = Math.floor(Date.now() /
   if (!siteCfg || !(siteCfg.origins || []).includes(origin)) return json({ ok: false }, 403);
   const headers = cors(origin);
   if (!own(KINDS, body.kind)) return json({ ok: false }, 400, headers);
+  // 页面开着几个小时后，Cloudflare 验证码会自己重载新版脚本（地址带 _upgrade=true）。这一步失败多半是电脑休眠或断网，
+  // 页面上原来的验证码还在，访客回来点提交时主题会重跑验证、不行就走备用提交，询盘不会丢：不开 Issue、不推钉钉。
+  // 页面一打开就加载不出来的那种（地址不带 _upgrade）照常报警。
+  if (body.kind === 'turnstile_load' && /[?&]_upgrade=true\b/.test(String(body.detail || ''))) return json({ ok: true, result: 'ignored' }, 200, headers);
   const ip = request.headers.get('CF-Connecting-IP') || '';
   // IP 只用来限流和数「几位访客」，算成不可逆的短编号后就丢掉。
   const visitor = (await sha(`${ip}|${env.SITE_SECRETS || ''}`)).slice(0, 12);
