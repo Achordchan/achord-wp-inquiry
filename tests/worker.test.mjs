@@ -150,6 +150,16 @@ check(res.status === 403, '服务器上报密钥不对：拒收');
   check(r.status === 400, '浏览器上报类型填 toString：不收');
   check(n3.calls.length === 0, '这些冒充请求一条都没往外发');
 }
+{
+  // 页面开了几个小时后验证码自己重载新版（_upgrade=true）失败：不报警；页面一打开就加载不出来的照常报。
+  const e4 = makeEnv();
+  const n4 = fakeNet();
+  const tl = { site: 'bobliftcrane.com', kind: 'turnstile_load', form: 'inquiry', page: '/zh/contact.html', ua: event.ua, steps: ['0s 打开 /zh/contact.html', '10813.3s 验证码脚本加载失败'] };
+  let r = await handleReport(req({ ...tl, detail: 'https://challenges.cloudflare.com/turnstile/v0/api.js?_upgrade=true&_cb=abc123' }, 'https://bobliftcrane.com', '198.51.100.20'), e4, { now: T0, fetcher: n4.fetcher });
+  check(r.status === 200 && (await r.json()).result === 'ignored' && n4.calls.length === 0, '验证码闲置后自动重载失败（_upgrade=true）：收下但不开 Issue、不推钉钉');
+  r = await handleReport(req({ ...tl, detail: 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit' }, 'https://bobliftcrane.com', '198.51.100.21'), e4, { now: T0, fetcher: n4.fetcher });
+  check(r.status === 200 && (await r.json()).result !== 'ignored', '页面打开时验证码就加载不出来：照常进报警流程');
+}
 net = fakeNet();
 res = await handleServer(serverReq(`Bearer ${SECRET}`, { site: 'bobliftcrane.com', kind: 'mail_failed', message: 'SMTP connect() failed', inquiry: 15001 }), env, { now: T0, fetcher: net.fetcher });
 const mailPayload = JSON.parse(JSON.parse(ghCalls(net.calls)[0].init.body).inputs.payload);
